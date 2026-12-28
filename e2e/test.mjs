@@ -1,0 +1,54 @@
+// Run after `trunk build` in crates/web. Needs playwright and python3.
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const url = 'http://localhost:8765/';
+const server = spawn('python3', ['-m', 'http.server', '8765', '-d', 'crates/web/dist'], { stdio: 'ignore' });
+const browser = await chromium.launch();
+try {
+  for (let i = 0; i < 50; i++) {
+    if (await fetch(url).catch(() => null)) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', d => d.accept());
+  await page.goto(url);
+
+  const current = page.locator('section p').first();
+  await page.getByLabel('What are you stuck on?').fill('do laundry');
+  await page.getByRole('button', { name: 'Break it down' }).click();
+  assert.match(await current.textContent(), /^Gather the clothes/);
+  assert.equal(await page.getByRole('timer').textContent(), '4:00');
+  await page.getByRole('button', { name: 'Start timer' }).click();
+  await page.getByRole('timer').filter({ hasText: '3:5' }).waitFor();
+  await page.getByRole('button', { name: 'Done' }).click();
+  assert.match(await current.textContent(), /^Separate only/);
+  console.log('ok: breakdown, timer, done');
+
+  await page.reload();
+  await current.filter({ hasText: 'Separate only' }).waitFor();
+  console.log('ok: saved across reload');
+
+  await page.getByText('Import a beta backup').click();
+  const backup = { tasks: [{ id: 'a', title: 'From the beta', done: false }] };
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'unstuck-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  await current.filter({ hasText: 'From the beta' }).waitFor();
+  console.log('ok: import');
+
+  await page.waitForFunction(async () =>
+    (await (await caches.open('unstuck-rust-v1')).keys()).some(r => r.url.endsWith('.wasm')));
+  server.kill();
+  await new Promise(r => server.once('exit', r));
+  await page.reload();
+  await current.filter({ hasText: 'From the beta' }).waitFor();
+  console.log('ok: opens with the server gone');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  server.kill();
+}
