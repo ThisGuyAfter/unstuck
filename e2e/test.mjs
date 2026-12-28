@@ -36,10 +36,12 @@ try {
       g.onsuccess = () => ok(String(g.result).slice(0, 300));
     };
   }));
-  console.log('error: debug before', await dump());
+  // Saving is asynchronous, so wait for the write before reloading.
+  for (let i = 0; !(await dump()).includes('"done":true'); i++) {
+    assert(i < 50, 'Done was never saved');
+    await page.waitForTimeout(100);
+  }
   await page.reload();
-  await page.waitForTimeout(3000);
-  console.log('error: debug after', await dump(), JSON.stringify(await page.locator('body').innerText()).slice(0, 300), errors);
   await current.filter({ hasText: 'Separate only' }).waitFor();
   console.log('ok: saved across reload');
 
