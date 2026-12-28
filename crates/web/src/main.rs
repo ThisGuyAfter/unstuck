@@ -1,5 +1,6 @@
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use unstuck_core::{build_plan, state, Support};
 
 // Separate from the beta's key so the two never overwrite each other.
@@ -9,14 +10,34 @@ fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
 }
 
-fn load() -> state::State {
-    let Some(store) = storage() else { return Default::default() };
-    let Some(json) = store.get_item(KEY).ok().flatten() else { return Default::default() };
-    state::import(&json).unwrap_or_else(|_| {
-        // Keep unreadable data instead of overwriting it.
-        let _ = store.set_item(&format!("{KEY}.unreadable"), &json);
-        Default::default()
-    })
+#[wasm_bindgen(module = "/src/db.js")]
+extern "C" {
+    #[wasm_bindgen(catch)]
+    async fn get(key: &str) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch)]
+    async fn put(key: &str, value: &str) -> Result<JsValue, JsValue>;
+}
+
+/// IndexedDB first; localStorage if it is empty (older saves) or unavailable.
+async fn load() -> state::State {
+    let saved = match get(KEY).await.ok().and_then(|v| v.as_string()) {
+        Some(json) => Some(json),
+        None => storage().and_then(|s| s.get_item(KEY).ok().flatten()),
+    };
+    let Some(json) = saved else { return Default::default() };
+    match state::import(&json) {
+        Ok(data) => data,
+        Err(_) => {
+            // Keep unreadable data instead of overwriting it.
+            let backup = format!("{KEY}.unreadable");
+            if put(&backup, &json).await.is_err() {
+                if let Some(s) = storage() {
+                    let _ = s.set_item(&backup, &json);
+                }
+            }
+            Default::default()
+        }
+    }
 }
 
 fn confirm(message: &str) -> bool {
@@ -25,15 +46,26 @@ fn confirm(message: &str) -> bool {
 
 #[component]
 fn App() -> impl IntoView {
-    let data = RwSignal::new(load());
+    let data = RwSignal::new(state::State::default());
+    // Nothing is shown or saved until the stored data has been read.
+    let loaded = RwSignal::new(false);
+    leptos::task::spawn_local(async move {
+        data.set(load().await);
+        loaded.set(true);
+    });
     let title = RwSignal::new(String::new());
     let support = RwSignal::new(String::from("some"));
 
     Effect::new(move |_| {
         let json = data.with(|d| serde_json::to_string(d));
-        if let (Some(s), Ok(json)) = (storage(), json) {
-            let _ = s.set_item(KEY, &json);
-        }
+        let (true, Ok(json)) = (loaded.get(), json) else { return };
+        leptos::task::spawn_local(async move {
+            if put(KEY, &json).await.is_err() {
+                if let Some(s) = storage() {
+                    let _ = s.set_item(KEY, &json);
+                }
+            }
+        });
     });
 
     let add = move |ev: leptos::ev::SubmitEvent| {
@@ -147,7 +179,7 @@ fn App() -> impl IntoView {
     };
 
     view! {
-        <main>
+        <main style:display=move || if loaded.get() { "" } else { "none" }>
             <h1>"Unstuck"</h1>
             <form on:submit=add>
                 <label>"What are you stuck on?"

@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Unstuck</title>
+<link data-trunk rel="copy-file" href="sw.js">
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+  // Cache what this first visit loaded, so the next one works offline.
+  addEventListener('TrunkApplicationStarted', async () => {
+    await navigator.serviceWorker.ready;
+    const urls = performance.getEntriesByType('resource').map(e => e.name)
+      .filter(u => u.startsWith(location.origin));
+    (await caches.open('unstuck-rust-v1')).addAll([location.href, ...urls]);
+  });
+}
+</script>
 <style>
 :root{color-scheme:light dark}
 body{font:18px/1.5 system-ui,sans-serif;max-width:32rem;margin:auto;padding:1rem}
