@@ -56,7 +56,7 @@ fn App() -> impl IntoView {
                     id: format!("{stamp}-{}", d.tasks.len()),
                     title: step.text,
                     done: false,
-                    extra: Default::default(),
+                    extra: [("estimate".to_string(), format!("{} min", step.minutes).into())].into_iter().collect(),
                 });
             }
         });
@@ -106,6 +106,46 @@ fn App() -> impl IntoView {
         })
     };
 
+    // Seconds left on the timer, and when it ends if running.
+    let left = RwSignal::new(0u32);
+    let ends = RwSignal::new(None::<f64>);
+    let current = Memo::new(move |_| data.with(|d| d.tasks.iter().find(|t| !t.done).map(|t| {
+        let minutes = t.extra.get("estimate")
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.split_whitespace().next()?.parse::<u32>().ok())
+            .unwrap_or(5);
+        (t.id.clone(), minutes)
+    })));
+    // A new step gets a fresh, stopped timer.
+    Effect::new(move |_| {
+        ends.set(None);
+        left.set(current.get().map_or(0, |(_, m)| m * 60));
+    });
+    // Counting from a deadline stays right when a background tab is throttled.
+    let tick = move || {
+        if let Some(end) = ends.get_untracked() {
+            let secs = ((end - js_sys::Date::now()) / 1000.0).ceil().max(0.0) as u32;
+            left.set(secs);
+            if secs == 0 {
+                ends.set(None);
+            }
+        }
+    };
+    if let Ok(handle) = set_interval_with_handle(tick, std::time::Duration::from_millis(500)) {
+        on_cleanup(move || handle.clear());
+    }
+    let toggle = move |_| {
+        if ends.get_untracked().is_some() {
+            tick();
+            ends.set(None);
+        } else {
+            if left.get_untracked() == 0 {
+                left.set(current.get_untracked().map_or(0, |(_, m)| m * 60));
+            }
+            ends.set(Some(js_sys::Date::now() + f64::from(left.get_untracked()) * 1000.0));
+        }
+    };
+
     view! {
         <main>
             <h1>"Unstuck"</h1>
@@ -126,6 +166,8 @@ fn App() -> impl IntoView {
                 <section aria-live="polite">
                     <h2>"Just this step"</h2>
                     <p>{text}</p>
+                    <p role="timer">{move || format!("{}:{:02}", left.get() / 60, left.get() % 60)}</p>
+                    <button on:click=toggle>{move || if ends.get().is_some() { "Pause" } else { "Start timer" }}</button>
                     <button on:click=move |_| data.update(|d| d.tasks[i].done = true)>"Done"</button>
                 </section>
             })}

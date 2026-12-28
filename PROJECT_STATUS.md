@@ -2,7 +2,7 @@
 
 Done:
 - `crates/core`: offline planner and beta backup format (`state::import`).
-- `crates/web`: first Leptos screen (capture, breakdown, one step at a time). Includes backup import and step editing.
+- `crates/web`: first Leptos screen (capture, breakdown, one step at a time, focus timer). Includes backup import and step editing.
 
 GitHub Actions runs the tests and the wasm build. Run locally with `trunk serve` in `crates/web`.
 
