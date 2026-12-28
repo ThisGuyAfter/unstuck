@@ -1,5 +1,5 @@
 # Backlog
-1. Import button for beta backups; edit and remove steps.
+1. Manual browser test of the Leptos screen.
 2. Focus timer.
 3. IndexedDB, service worker, preview deploy that leaves the beta in place.
 4. Routines, brain dump, room reset.
