@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use unstuck_core::{build_plan, state, Support};
+use unstuck_core::{build_plan, rooms::ROOMS, state, Support};
 
 // Separate from the beta's key so the two never overwrite each other.
 const KEY: &str = "unstuck.rust.state";
@@ -237,6 +237,31 @@ fn App() -> impl IntoView {
         })
     };
 
+    // Photos stay in memory only and are gone when the app closes.
+    let before = RwSignal::new(None::<String>);
+    let after = RwSignal::new(None::<String>);
+    let room = RwSignal::new(0usize);
+    let added = RwSignal::new("");
+    let photo = |url: RwSignal<Option<String>>| move |ev: leptos::ev::Event| {
+        let Some(input) = ev.target().and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok()) else { return };
+        let Some(file) = input.files().and_then(|f| f.get(0)) else { return };
+        if let Ok(new) = web_sys::Url::create_object_url_with_blob(&file) {
+            if let Some(old) = url.get_untracked() {
+                let _ = web_sys::Url::revoke_object_url(&old);
+            }
+            url.set(Some(new));
+        }
+    };
+    let add_room = move |_| {
+        let (_, steps) = ROOMS[room.get_untracked()];
+        data.update(|d| {
+            for step in steps {
+                d.tasks.push(new_task(d.tasks.len(), step.to_string(), [("estimate", "5 min".into())]));
+            }
+        });
+        added.set("Added to your steps.");
+    };
+
     view! {
         <main style:display=move || if loaded.get() { "" } else { "none" }>
             <h1>"Unstuck"</h1>
@@ -277,6 +302,24 @@ fn App() -> impl IntoView {
                 <input aria-label="Routine name" placeholder="Routine name" prop:value=name on:input=move |e| name.set(event_target_value(&e))/>
                 <textarea aria-label="Routine steps" placeholder="One step per line" prop:value=lines on:input=move |e| lines.set(event_target_value(&e))></textarea>
                 <button on:click=save_routine>"Save routine"</button>
+            </details>
+            <details>
+                <summary>"Room reset"</summary>
+                <label>"Before photo"<input type="file" accept="image/*" on:change=photo(before)/></label>
+                {move || before.get().map(|src| view! { <img src=src alt="Before"/> })}
+                <label>"Which room?"
+                    <select on:change=move |e| {
+                        room.set(event_target_value(&e).parse().unwrap_or(0));
+                        added.set("");
+                    }>
+                        {ROOMS.iter().enumerate().map(|(i, (name, _))| view! { <option value=i.to_string()>{*name}</option> }).collect_view()}
+                    </select>
+                </label>
+                <button on:click=add_room>"Add room steps"</button>
+                <p role="status">{move || added.get()}</p>
+                <label>"After photo"<input type="file" accept="image/*" on:change=photo(after)/></label>
+                {move || after.get().map(|src| view! { <img src=src alt="After"/> })}
+                <p>"Photos are not saved or uploaded."</p>
             </details>
             <details>
                 <summary>"Import a beta backup"</summary>

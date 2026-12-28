@@ -67,6 +67,17 @@ try {
   }
   console.log('ok: routines and brain dump');
 
+  await page.getByText('Room reset', { exact: true }).click();
+  const png = { name: 'room.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+  await page.getByLabel('Before photo').setInputFiles(png);
+  await page.getByRole('img', { name: 'Before' }).waitFor();
+  await page.getByLabel('Which room?').selectOption({ label: 'Kitchen' });
+  await page.getByRole('button', { name: 'Add room steps' }).click();
+  await page.getByText('Added to your steps.').waitFor();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await current.filter({ hasText: 'Collect dishes' }).waitFor();
+  console.log('ok: room reset');
+
   for (const file of ['manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
     assert((await fetch(url + file)).ok, file);
   }
@@ -77,7 +88,7 @@ try {
   server.kill();
   await new Promise(r => server.once('exit', r));
   await page.reload();
-  await current.filter({ hasText: 'Ring the bank' }).waitFor();
+  await current.filter({ hasText: 'Collect dishes' }).waitFor();
   console.log('ok: opens with the server gone');
   assert.deepEqual(errors, []);
 } finally {
