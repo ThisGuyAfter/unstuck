@@ -53,6 +53,20 @@ try {
   await current.filter({ hasText: 'From the beta' }).waitFor();
   console.log('ok: import');
 
+  await page.getByText('Routines', { exact: true }).click();
+  await page.getByLabel('Routine name').fill('Bedtime');
+  await page.getByLabel('Routine steps').fill('Charge phone\nBrush teeth');
+  await page.getByRole('button', { name: 'Save routine' }).click();
+  await page.getByRole('button', { name: 'Add its steps' }).click();
+  await page.getByText('Brain dump', { exact: true }).click();
+  await page.getByLabel('Everything on your mind').fill('Ring the bank\nabout the card');
+  await page.getByRole('button', { name: 'Save brain dump' }).click();
+  for (const next of ['Charge phone', 'Brush teeth', 'Ring the bank']) {
+    await page.getByRole('button', { name: 'Done' }).click();
+    await current.filter({ hasText: next }).waitFor();
+  }
+  console.log('ok: routines and brain dump');
+
   for (const file of ['manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
     assert((await fetch(url + file)).ok, file);
   }

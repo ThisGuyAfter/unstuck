@@ -44,6 +44,15 @@ fn confirm(message: &str) -> bool {
     web_sys::window().is_some_and(|w| w.confirm_with_message(message).unwrap_or(false))
 }
 
+fn new_task<const N: usize>(index: usize, title: String, extra: [(&str, serde_json::Value); N]) -> state::Task {
+    state::Task {
+        id: format!("{}-{index}", js_sys::Date::now()),
+        title,
+        done: false,
+        extra: extra.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+    }
+}
+
 #[component]
 fn App() -> impl IntoView {
     let data = RwSignal::new(state::State::default());
@@ -82,14 +91,9 @@ fn App() -> impl IntoView {
         let plan = build_plan(&task, level);
         data.update(|d| {
             d.support = support.get_untracked();
-            let stamp = js_sys::Date::now();
             for step in plan.steps {
-                d.tasks.push(state::Task {
-                    id: format!("{stamp}-{}", d.tasks.len()),
-                    title: step.text,
-                    done: false,
-                    extra: [("estimate".to_string(), format!("{} min", step.minutes).into())].into_iter().collect(),
-                });
+                let estimate = format!("{} min", step.minutes).into();
+                d.tasks.push(new_task(d.tasks.len(), step.text, [("estimate", estimate)]));
             }
         });
         title.set(String::new());
@@ -178,6 +182,61 @@ fn App() -> impl IntoView {
         }
     };
 
+    let dump = RwSignal::new(String::new());
+    let save_dump = move |_| {
+        let text = dump.get_untracked().trim().to_string();
+        let Some(first) = text.lines().next() else { return };
+        let title: String = first.chars().take(90).collect();
+        // Added at the end, so it does not push aside the current step.
+        data.update(|d| d.tasks.push(new_task(d.tasks.len(), title, [("note", text.clone().into())])));
+        dump.set(String::new());
+    };
+
+    let name = RwSignal::new(String::new());
+    let lines = RwSignal::new(String::new());
+    let save_routine = move |_| {
+        let title = name.get_untracked().trim().to_string();
+        let steps: Vec<String> = lines.get_untracked().lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+        if title.is_empty() || steps.is_empty() {
+            return;
+        }
+        data.update(|d| d.routines.push(state::Routine {
+            id: format!("{}", js_sys::Date::now()),
+            name: title,
+            extra: [("steps".to_string(), steps.into())].into_iter().collect(),
+        }));
+        name.set(String::new());
+        lines.set(String::new());
+    };
+    let routines = move || {
+        data.with(|d| {
+            d.routines
+                .iter()
+                .map(|r| {
+                    let (run_id, delete_id) = (r.id.clone(), r.id.clone());
+                    view! {
+                        <li>
+                            {r.name.clone()}
+                            <button on:click=move |_| data.update(|d| {
+                                let steps: Vec<String> = d.routines.iter()
+                                    .find(|r| r.id == run_id)
+                                    .and_then(|r| r.extra.get("steps")?.as_array())
+                                    .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+                                    .unwrap_or_default();
+                                for step in steps {
+                                    d.tasks.push(new_task(d.tasks.len(), step, [("estimate", "3 min".into())]));
+                                }
+                            })>"Add its steps"</button>
+                            <button on:click=move |_| if confirm("Delete this routine?") {
+                                data.update(|d| d.routines.retain(|r| r.id != delete_id));
+                            }>"Delete"</button>
+                        </li>
+                    }
+                })
+                .collect_view()
+        })
+    };
+
     view! {
         <main style:display=move || if loaded.get() { "" } else { "none" }>
             <h1>"Unstuck"</h1>
@@ -206,6 +265,18 @@ fn App() -> impl IntoView {
             <details>
                 <summary>"All steps"</summary>
                 <ul>{steps}</ul>
+            </details>
+            <details>
+                <summary>"Brain dump"</summary>
+                <textarea aria-label="Everything on your mind" prop:value=dump on:input=move |e| dump.set(event_target_value(&e))></textarea>
+                <button on:click=save_dump>"Save brain dump"</button>
+            </details>
+            <details>
+                <summary>"Routines"</summary>
+                <ul>{routines}</ul>
+                <input aria-label="Routine name" placeholder="Routine name" prop:value=name on:input=move |e| name.set(event_target_value(&e))/>
+                <textarea aria-label="Routine steps" placeholder="One step per line" prop:value=lines on:input=move |e| lines.set(event_target_value(&e))></textarea>
+                <button on:click=save_routine>"Save routine"</button>
             </details>
             <details>
                 <summary>"Import a beta backup"</summary>
