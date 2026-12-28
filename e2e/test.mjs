@@ -28,7 +28,18 @@ try {
   assert.match(await current.textContent(), /^Separate only/);
   console.log('ok: breakdown, timer, done');
 
+  const dump = () => page.evaluate(() => new Promise(ok => {
+    const r = indexedDB.open('unstuck-rust');
+    r.onsuccess = () => {
+      if (!r.result.objectStoreNames.contains('kv')) return ok('no store');
+      const g = r.result.transaction('kv').objectStore('kv').get('unstuck.rust.state');
+      g.onsuccess = () => ok(String(g.result).slice(0, 300));
+    };
+  }));
+  console.log('error: debug before', await dump());
   await page.reload();
+  await page.waitForTimeout(3000);
+  console.log('error: debug after', await dump(), JSON.stringify(await page.locator('body').innerText()).slice(0, 300), errors);
   await current.filter({ hasText: 'Separate only' }).waitFor();
   console.log('ok: saved across reload');
 
