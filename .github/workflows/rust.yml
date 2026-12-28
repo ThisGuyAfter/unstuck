@@ -11,3 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cargo test
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo build -p unstuck-web --target wasm32-unknown-unknown

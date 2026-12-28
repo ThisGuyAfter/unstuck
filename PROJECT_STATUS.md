@@ -1,9 +1,11 @@
 # Rust rebuild status (branch `rust-rebuild`)
 
-Done: `crates/core`, the offline planner ported from `index.html`. Check with `cargo test`.
+Done:
+- `crates/core`: offline planner and beta backup format (`state::import`).
+- `crates/web`: first Leptos screen (capture, breakdown, one step at a time). No import button yet.
 
-Deliberate change: "lots of help" no longer splices ". First," into step text, which garbled sentences.
+GitHub Actions runs the tests and the wasm build. Run locally with `trunk serve` in `crates/web`.
 
-Blocked in the current cloud session: no crates.io access and no `wasm32-unknown-unknown` target, so Leptos and Tauri cannot be built there.
+Deliberate change: "lots of help" no longer splices ". First," into step text.
 
-The original beta (root files, `main`) is unchanged.
+The original beta (root files, `main`) is unchanged. No releases.
