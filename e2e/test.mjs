@@ -77,7 +77,7 @@ try {
   server.kill();
   await new Promise(r => server.once('exit', r));
   await page.reload();
-  await current.filter({ hasText: 'From the beta' }).waitFor();
+  await current.filter({ hasText: 'Ring the bank' }).waitFor();
   console.log('ok: opens with the server gone');
   assert.deepEqual(errors, []);
 } finally {
