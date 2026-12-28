@@ -1,5 +1,6 @@
 //! Deterministic, offline task planner. No dependencies.
 
+pub mod state;
 mod templates;
 use templates::{Template, TEMPLATES};
 
