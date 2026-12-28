@@ -53,6 +53,11 @@ try {
   await current.filter({ hasText: 'From the beta' }).waitFor();
   console.log('ok: import');
 
+  for (const file of ['manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png']) {
+    assert((await fetch(url + file)).ok, file);
+  }
+  console.log('ok: manifest and icons');
+
   await page.waitForFunction(async () =>
     (await (await caches.open('unstuck-rust-v1')).keys()).some(r => r.url.endsWith('.wasm')));
   server.kill();
