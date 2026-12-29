@@ -47,7 +47,7 @@ try {
 
   await page.getByText('Import a beta backup').click();
   const backup = { tasks: [{ id: 'a', title: 'From the beta', done: false }] };
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('input[accept*=json]').setInputFiles({
     name: 'unstuck-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
   });
   await current.filter({ hasText: 'From the beta' }).waitFor();
